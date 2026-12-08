@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stacik.dev - Noise Meter</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+:root{
+  --glass:rgba(14,16,30,.72);
+  --glass-strong:rgba(14,16,30,.94);
+  --line:rgba(255,255,255,.16);
+  --text:#f4f5fb;
+  --muted:#b9bdd4;
+  --accent:#c8f545;
+  --warn:#ffb020;
+  --danger:#ff4d5e;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);background:#0a0a14;font-size:14px}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.08);border-radius:10px;padding:9px 14px;font-weight:650;transition:background .15s,transform .1s}
+button:hover{background:rgba(255,255,255,.18)}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible,[role=slider]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#111}
+button.primary:hover{background:#d9ff63}
+button.stop{background:var(--danger);border-color:var(--danger);color:#fff}
+
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+
+header{position:fixed;top:12px;left:12px;right:12px;display:flex;align-items:center;gap:10px;padding:9px 12px;z-index:5}
+header h1{font-size:15px;font-weight:800;white-space:nowrap}
+header h1 a{color:var(--accent);text-decoration:none}
+.spacer{flex:1}
+.status{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#777}
+.status.live .dot{background:var(--accent);animation:pulse 1.2s infinite}
+.status.rec .dot{background:var(--danger);animation:pulse .6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.count{display:inline-block;min-width:20px;padding:0 5px;margin-left:6px;border-radius:10px;background:var(--danger);color:#fff;font-size:11px;line-height:18px}
+
+#banner{position:fixed;top:80px;left:12px;right:112px;display:flex;justify-content:center;pointer-events:none;z-index:3}
+#bannerText{padding:10px 22px;font-size:clamp(17px,2.6vw,30px);font-weight:800;text-align:center;transition:background .25s}
+#bannerText.warn{background:rgba(150,92,0,.88)}
+#bannerText.danger{background:rgba(170,24,44,.9)}
+
+#meter{position:fixed;right:12px;top:80px;bottom:188px;width:88px;padding:12px 0;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:4}
+#levelNum{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+#track{position:relative;flex:1;width:30px;min-height:60px;border-radius:15px;background:rgba(0,0,0,.45);touch-action:none;cursor:ns-resize}
+#fill{position:absolute;inset:0;border-radius:15px;background:linear-gradient(to top,#3ddc84 0%,#c8f545 40%,#ffb020 65%,#ff4d5e 90%);clip-path:inset(100% 0 0 0 round 15px)}
+#peakMark{position:absolute;left:4px;right:4px;height:3px;border-radius:2px;background:#fff;opacity:.75;bottom:0}
+#limit{position:absolute;left:-12px;right:-12px;height:24px;margin-bottom:-12px;display:flex;align-items:center}
+#limit::before{content:"";flex:1;height:3px;background:#fff;box-shadow:0 0 6px #000}
+.meter-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:center}
+.meter-label b{display:block;font-size:15px;color:var(--text)}
+
+#dock{position:fixed;left:12px;right:12px;bottom:12px;height:164px;padding:12px;display:grid;grid-template-columns:auto 1fr;gap:14px;z-index:4}
+.dock-left{display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+#startBtn{min-width:150px;font-size:16px;padding:11px 18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(62px,1fr));gap:6px}
+.stat{background:rgba(0,0,0,.3);border-radius:10px;padding:6px 8px}
+.stat span{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);white-space:nowrap}
+.stat b{font-size:19px;font-variant-numeric:tabular-nums}
+.graph-wrap{position:relative;min-width:0;background:rgba(0,0,0,.3);border-radius:10px;overflow:hidden}
+#graph{position:absolute;inset:0;width:100%;height:100%}
+.graph-wrap small{position:absolute;left:8px;top:5px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+#dock.no-graph{right:auto;grid-template-columns:auto}
+#dock.no-graph .graph-wrap{display:none}
+
+#intro{position:fixed;left:12px;right:112px;top:156px;display:flex;justify-content:center;pointer-events:none;z-index:3}
+#introCard{pointer-events:auto;max-width:440px;padding:18px 22px;text-align:center}
+#introCard p{color:var(--muted);line-height:1.5;margin-bottom:12px;font-size:13.5px}
+#error{color:#ffd0d5;background:rgba(170,24,44,.55);border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:13px}
+
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,100%);background:var(--glass-strong);border-left:1px solid var(--line);transform:translateX(102%);visibility:hidden;transition:transform .25s,visibility .25s;z-index:10;display:flex;flex-direction:column}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.drawer-head h2{font-size:17px}
+.drawer-body{flex:1;overflow-y:auto;padding:6px 16px 24px}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin:18px 0 8px}
+.row{margin-bottom:13px}
+.row label{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-weight:600}
+.row output{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row small{display:block;color:var(--muted);font-size:11.5px;line-height:1.45;margin-top:3px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;padding:9px;border-radius:9px;border:1px solid var(--line);background:#1b1e33}
+.check{display:flex;align-items:center;gap:10px;margin-bottom:11px;font-weight:600;cursor:pointer}
+.check input{width:17px;height:17px;accent-color:var(--accent)}
+.scenes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.scenes button{padding:12px 6px;font-size:12.5px}
+.scenes button[aria-pressed=true]{border-color:var(--accent);background:rgba(200,245,69,.2)}
+.wide{width:100%;margin-bottom:8px}
+
+.empty{color:var(--muted);text-align:center;padding:40px 10px;line-height:1.6}
+.clip{border:1px solid var(--line);border-radius:12px;padding:11px;margin-top:10px;background:rgba(255,255,255,.04)}
+.clip-top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.clip-meta{color:var(--muted);font-size:12px;margin:2px 0 7px}
+.clip canvas{width:100%;height:52px;display:block;border-radius:8px;background:rgba(0,0,0,.4);cursor:pointer}
+.clip-actions{display:flex;gap:7px;margin-top:8px}
+.clip-actions button,.clip-actions a{padding:6px 12px;font-size:12px}
+.clip-actions a{border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;font-weight:650;background:rgba(255,255,255,.08)}
+.clip-actions .del{margin-left:auto}
+
+@media (max-width:720px){
+  header h1 span,.status span.txt,.hide-sm{display:none}
+  header{gap:6px}
+  header button{padding:8px 10px;font-size:12px}
+  #meter{width:66px;bottom:258px;right:8px}
+  #banner,#intro{right:82px}
+  #dock{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:236px}
+  #dock.no-graph{right:12px;height:164px}
+}
+@media (max-height:520px){
+  #intro{top:76px}
+  #introCard p{display:none}
+  #dock{height:130px}
+  #meter{bottom:152px}
+  .stats{display:none}
+}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}.status .dot{animation:none!important}}
+</style>
+</head>
+<body>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header class="glass">
+  <h1><a href="index.html">Stacik.dev</a> <span>/ Noise Meter</span></h1>
+  <div class="status" id="status"><i class="dot"></i><span class="txt" id="statusText">Microphone off</span></div>
+  <div class="spacer"></div>
+  <button id="clipsBtn">Clips<span class="count" id="clipCount" hidden>0</span></button>
+  <button id="settingsBtn">Settings</button>
+  <button id="fullBtn" class="hide-sm">Fullscreen</button>
+</header>
+
+<div id="banner"><div id="bannerText" class="glass" role="status" aria-live="polite">Ready when you are</div></div>
+
+<div id="intro">
+  <div id="introCard" class="glass">
+    <p>Keep the noise under the line and everyone stays put. Get too loud and they take off. Every time the limit is hit, the sound that caused it is saved so you can play it back.</p>
+    <p>Audio stays on this device. Nothing is uploaded, and clips are gone when you refresh the page.</p>
+    <div id="error" role="alert" hidden></div>
+    <button class="primary" id="introStart">Start listening</button>
+  </div>
+</div>
+
+<div id="meter" class="glass">
+  <div id="levelNum">0</div>
+  <div id="track">
+    <div id="fill"></div>
+    <div id="peakMark"></div>
+    <div id="limit" role="slider" tabindex="0" aria-label="Noise limit" aria-valuemin="5" aria-valuemax="100"></div>
+  </div>
+  <div class="meter-label">Limit<b id="limitNum">60</b></div>
+</div>
+
+<div id="dock" class="glass">
+  <div class="dock-left">
+    <div class="stats">
+      <div class="stat"><span>Peak</span><b id="statPeak">0</b></div>
+      <div class="stat"><span>Average</span><b id="statAvg">0</b></div>
+      <div class="stat"><span>Quiet streak</span><b id="statStreak">0:00</b></div>
+      <div class="stat"><span id="leftLabel">Birds left</span><b id="statLeft">5</b></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="startBtn">Start listening</button>
+      <button id="resetBtn">Reset</button>
+      <button id="calBtn" title="Sets the limit from the noise in the room right now">Auto limit</button>
+    </div>
+  </div>
+  <div class="graph-wrap"><small>Last 60 seconds</small><canvas id="graph"></canvas></div>
+</div>
+
+<aside class="drawer" id="settingsDrawer" aria-label="Settings">
+  <div class="drawer-head"><h2>Settings</h2><button data-close>Close</button></div>
+  <div class="drawer-body">
+    <h3>Scene</h3>
+    <div class="scenes" id="sceneButtons">
+      <button data-scene="birds">Birds on a wire</button>
+      <button data-scene="owls">Night owls</button>
+      <button data-scene="fish">Coral reef</button>
+    </div>
+    <div class="row" style="margin-top:13px">
+      <label for="s-count">How many <output></output></label>
+      <input type="range" id="s-count" data-key="count" min="1" max="8" step="1">
+    </div>
+
+    <h3>Microphone</h3>
+    <div class="row">
+      <label for="deviceSelect">Input</label>
+      <select id="deviceSelect"><option value="">Default microphone</option></select>
+    </div>
+    <div class="row">
+      <label for="s-sensitivity">Sensitivity <output></output></label>
+      <input type="range" id="s-sensitivity" data-key="sensitivity" min="-20" max="30" step="1">
+      <small>Turn up if the meter barely moves, down if it is always high.</small>
+    </div>
+    <div class="row">
+      <label for="s-limit">Noise limit <output></output></label>
+      <input type="range" id="s-limit" data-key="limit" min="5" max="100" step="1">
+      <small>You can also drag the white line on the meter.</small>
+    </div>
+
+    <h3>Rules</h3>
+    <div class="row">
+      <label for="s-triggerDelay">Loud for this long to set off <output></output></label>
+      <input type="range" id="s-triggerDelay" data-key="triggerDelay" min="0" max="3" step="0.1">
+      <small>Higher values ignore short bangs and coughs.</small>
+    </div>
+    <div class="row">
+      <label for="s-warnTime">Warning time <output></output></label>
+      <input type="range" id="s-warnTime" data-key="warnTime" min="2" max="15" step="0.5">
+      <small>How long there is to calm down before one leaves.</small>
+    </div>
+    <div class="row">
+      <label for="s-calmTime">Quiet needed to calm <output></output></label>
+      <input type="range" id="s-calmTime" data-key="calmTime" min="0.5" max="5" step="0.5">
+    </div>
+    <div class="row">
+      <label for="s-returnTime">Quiet needed for one to return <output></output></label>
+      <input type="range" id="s-returnTime" data-key="returnTime" min="3" max="120" step="1">
+    </div>
+
+    <h3>Recording</h3>
+    <label class="check"><input type="checkbox" data-key="record"> Save a clip when the limit is hit</label>
+    <div class="row">
+      <label for="s-preRoll">Keep before the noise <output></output></label>
+      <input type="range" id="s-preRoll" data-key="preRoll" min="0" max="10" step="0.5">
+    </div>
+    <div class="row">
+      <label for="s-postRoll">Keep after the warning ends <output></output></label>
+      <input type="range" id="s-postRoll" data-key="postRoll" min="0" max="10" step="0.5">
+    </div>
+
+    <h3>Display and sound</h3>
+    <label class="check"><input type="checkbox" data-key="chime"> Play a chime when one leaves</label>
+    <div class="row">
+      <label for="s-volume">Chime volume <output></output></label>
+      <input type="range" id="s-volume" data-key="volume" min="0" max="100" step="5">
+    </div>
+    <label class="check"><input type="checkbox" data-key="showGraph"> Show history graph</label>
+    <label class="check"><input type="checkbox" data-key="showNumber"> Show level numbers</label>
+
+    <button class="wide" id="defaultsBtn" style="margin-top:12px">Restore default settings</button>
+    <div class="row"><small>Shortcuts: Space start or stop, R reset, S settings, C clips, F fullscreen, Esc close.</small></div>
+  </div>
+</aside>
+
+<aside class="drawer" id="clipsDrawer" aria-label="Saved clips">
+  <div class="drawer-head"><h2>Saved clips</h2><div><button id="clearClips">Delete all</button> <button data-close>Close</button></div></div>
+  <div class="drawer-body">
+    <div class="empty" id="noClips">No clips yet. When the noise goes over the limit, the audio that set it off shows up here.<br><br>Clips are only kept until you refresh or close this page. Download any you want to keep.</div>
+    <div id="clipList"></div>
+  </div>
+</aside>
+
+<script>
+"use strict"
+
+const $ = id => document.getElementById(id)
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+const lerp = (a, b, t) => a + (b - a) * t
+
+// ================= SETTINGS =================
+const DEFAULTS = {
+  scene: "birds", count: 5, sensitivity: 0, limit: 60,
+  triggerDelay: 0.5, warnTime: 4, calmTime: 1, returnTime: 10,
+  record: true, preRoll: 3, postRoll: 1.5,
+  chime: true, volume: 40, showGraph: true, showNumber: true, deviceId: ""
+}
+const STORE_KEY = "stacik_noisemeter"
+const SCENE_NAMES = { birds: "Birds", owls: "Owls", fish: "Fish" }
+const FORMAT = {
+  count: v => v, sensitivity: v => (v > 0 ? "+" : "") + v + " dB", limit: v => v,
+  triggerDelay: v => v + " s", warnTime: v => v + " s", calmTime: v => v + " s", returnTime: v => v + " s",
+  preRoll: v => v + " s", postRoll: v => v + " s", volume: v => v + "%"
+}
+
+function sanitize(raw) {
+  const out = { ...DEFAULTS }
+  if (!raw || typeof raw !== "object") return out
+  for (const key in DEFAULTS) {
+    if (typeof raw[key] !== typeof DEFAULTS[key]) continue
+    const input = document.querySelector(`input[type=range][data-key="${key}"]`)
+    out[key] = input ? clamp(raw[key], +input.min, +input.max) : raw[key]
+  }
+  if (!SCENE_NAMES[out.scene]) out.scene = DEFAULTS.scene
+  out.count = Math.round(out.count)
+  return out
+}
+
+let settings = sanitize((() => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) } catch { return null } })())
+
+function saveSettings() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)) } catch {}
+}
+
+// ================= GAME STATE =================
+// All timing runs on audio sample time, so it keeps working when the tab is in the background.
+const game = {
+  creatures: [],
+  alarm: null,        // { elapsed, quiet, creature, rec }
+  overFor: 0,
+  quietFor: 0,        // counts towards the next return
+  streak: 0,
+  strikes: 0,
+  peak: 0,
+  sum: 0,
+  time: 0,
+  message: null,      // { text, tone, left }
+  flash: 0
+}
+let level = 0
+let history = []
+let historyTimer = 0
+let historyMax = 0
+let calibration = null // { left, samples }
+
+function makeCreatures() {
+  game.alarm = null
+  game.creatures = Array.from({ length: settings.count }, (_, i) => ({
+    i, state: "perched", away: 0, hover: 0, goneAt: 0, seed: Math.random() * 100
+  }))
+}
+
+function say(text, tone = "", seconds = 2.5) { game.message = { text, tone, left: seconds } }
+
+function resetGame() {
+  endAlarm("Reset")
+  makeCreatures()
+  Object.assign(game, { overFor: 0, quietFor: 0, streak: 0, strikes: 0, peak: 0, sum: 0, time: 0, message: null, flash: 0 })
+  history = []
+}
+
+function startAlarm() {
+  const perched = game.creatures.filter(c => c.state === "perched")
+  const creature = perched.length ? perched[Math.floor(Math.random() * perched.length)] : null
+  if (creature) creature.state = "hover"
+  game.message = null
+  game.alarm = { elapsed: 0, quiet: 0, creature, rec: startRecording() }
+}
+
+function endAlarm(outcome) {
+  const a = game.alarm
+  if (!a) return
+  game.alarm = null
+  game.overFor = 0
+  if (a.creature && a.creature.state === "hover") a.creature.state = "perched"
+  if (a.rec) {
+    a.rec.outcome = outcome
+    a.rec.tail = settings.postRoll
+  }
+}
+
+// Advance the rules by dt seconds at the current level
+function step(dt) {
+  const over = level >= settings.limit
+  game.time += dt
+  game.sum += level * dt
+  game.peak = Math.max(game.peak, level)
+  game.streak = over ? 0 : game.streak + dt
+  if (game.message && (game.message.left -= dt) <= 0) game.message = null
+
+  const a = game.alarm
+  if (a) {
+    a.elapsed += dt
+    a.quiet = over ? 0 : a.quiet + dt
+    if (a.rec) a.rec.peak = Math.max(a.rec.peak, level)
+    if (a.quiet >= settings.calmTime - 1e-6) {
+      say(a.creature ? "Phew, calm again" : "Quiet again")
+      endAlarm("Calmed down in time")
+    } else if (a.elapsed >= settings.warnTime - 1e-6) {
+      const c = a.creature
+      if (c) {
+        c.state = "gone"
+        c.goneAt = game.time
+        a.creature = null
+        game.strikes++
+        game.flash = 1
+        say(settings.scene === "fish" ? "A fish swam away!" : settings.scene === "owls" ? "An owl flew off!" : "A bird flew away!", "danger")
+        playChime()
+        endAlarm("One left")
+      } else {
+        say("Way too loud!", "danger")
+        endAlarm("Nobody left to scare")
+      }
+    }
+    game.quietFor = 0
+    return
+  }
+
+  if (over) {
+    game.quietFor = 0
+    game.overFor += dt
+    if (game.overFor >= settings.triggerDelay - 1e-6) startAlarm()
+    return
+  }
+
+  game.overFor = 0
+  const gone = game.creatures.filter(c => c.state === "gone").sort((x, y) => x.goneAt - y.goneAt)
+  if (!gone.length) { game.quietFor = 0; return }
+  game.quietFor += dt
+  if (game.quietFor >= settings.returnTime - 1e-6) {
+    gone[0].state = "perched"
+    game.quietFor = 0
+    say("Welcome back!")
+  }
+}
+
+// ================= AUDIO =================
+const CHUNK = 1024
+let audio = null     // { ctx, stream, nodes, session }
+let session = 0
+let starting = false
+let preBuffer = []
+let preLength = 0
+let recordings = []  // clips still being captured
+let deaf = 0         // seconds to ignore the mic (our own chime)
+
+const WORKLET = `
+class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(${CHUNK}); this.n = 0 }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]
+    if (ch) for (let i = 0; i < ch.length; i++) {
+      this.buf[this.n++] = ch[i]
+      if (this.n === ${CHUNK}) { this.port.postMessage(this.buf.slice(0)); this.n = 0 }
+    }
+    return true
+  }
+}
+registerProcessor("tap", Tap)`
+
+async function createTap(ctx, onData) {
+  if (ctx.audioWorklet) {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }))
+    try {
+      await ctx.audioWorklet.addModule(url)
+      const node = new AudioWorkletNode(ctx, "tap")
+      node.port.onmessage = e => onData(e.data)
+      return node
+    } catch (e) {
+      console.warn("AudioWorklet unavailable, using fallback", e)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+  const node = ctx.createScriptProcessor(CHUNK, 1, 1)
+  node.onaudioprocess = e => onData(new Float32Array(e.inputBuffer.getChannelData(0)))
+  return node
+}
+
+function micError(e) {
+  if (!window.isSecureContext || !navigator.mediaDevices) return "The microphone only works over https or on localhost."
+  if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) return "Microphone access was blocked. Allow it in your browser's address bar, then try again."
+  if (e && e.name === "NotFoundError") return "No microphone found. Plug one in and try again."
+  if (e && e.name === "NotReadableError") return "The microphone is being used by another app."
+  return "Couldn't start the microphone" + (e && e.message ? ": " + e.message : ".")
+}
+
+async function startListening() {
+  if (audio || starting) return
+  starting = true
+  const mine = ++session
+  $("error").hidden = true
+  updateControls()
+  let ctx, stream
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext
+    ctx = new AC()
+    const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: settings.deviceId ? { ...base, deviceId: { exact: settings.deviceId } } : base })
+    } catch (e) {
+      // The saved microphone may have been unplugged
+      if (!settings.deviceId || (e.name !== "OverconstrainedError" && e.name !== "NotFoundError")) throw e
+      settings.deviceId = ""
+      saveSettings()
+      stream = await navigator.mediaDevices.getUserMedia({ audio: base })
+    }
+    const source = ctx.createMediaStreamSource(stream)
+    const tap = await createTap(ctx, data => { if (mine === session) onChunk(data, ctx.sampleRate) })
+    source.connect(tap)
+    tap.connect(ctx.destination) // outputs silence; needed so the node keeps processing
+    await ctx.resume()
+    audio = { ctx, stream, nodes: [source, tap] }
+    preBuffer = []
+    preLength = 0
+    deaf = 0
+    level = 0
+    stream.getAudioTracks()[0].onended = () => {
+      if (mine !== session) return
+      stopListening()
+      showError("The microphone was disconnected.")
+    }
+    requestWakeLock()
+    listDevices()
+  } catch (e) {
+    stream?.getTracks().forEach(t => t.stop())
+    ctx?.close().catch(() => {})
+    showError(micError(e))
+  } finally {
+    starting = false
+    updateControls()
+  }
+}
+
+function stopListening() {
+  if (!audio) return
+  session++
+  endAlarm("Stopped listening")
+  recordings.splice(0).forEach(finishRecording)
+  audio.stream.getTracks().forEach(t => t.stop())
+  audio.nodes.forEach(n => n.disconnect())
+  audio.ctx.close().catch(() => {})
+  audio = null
+  preBuffer = []
+  preLength = 0
+  level = 0
+  calibration = null
+  game.overFor = 0
+  game.message = null
+  wakeLock?.release().catch(() => {})
+  wakeLock = null
+  updateControls()
+}
+
+function showError(text) {
+  $("error").textContent = text
+  $("error").hidden = false
+  updateControls()
+}
+
+function onChunk(data, rate) {
+  const dt = data.length / rate
+
+  let sum = 0
+  for (let i = 0; i < data.length; i++) sum += data[i] * data[i]
+  const db = 20 * Math.log10(Math.sqrt(sum / data.length) + 1e-9)
+  // -65 dBFS reads as 0, -5 dBFS reads as 100
+  const raw = clamp((db + settings.sensitivity + 65) / 60 * 100, 0, 100)
+  const tau = raw > level ? 0.07 : 0.25
+  level += (raw - level) * (1 - Math.exp(-dt / tau))
+
+  // Playing a saved clip must not set the meter off or get recorded again
+  if (!player.paused) return
+
+  preBuffer.push(data)
+  preLength += data.length
+  const keep = (settings.preRoll + settings.triggerDelay) * rate
+  while (preBuffer.length > 1 && preLength - preBuffer[0].length >= keep) preLength -= preBuffer.shift().length
+
+  for (let i = recordings.length - 1; i >= 0; i--) {
+    const r = recordings[i]
+    r.chunks.push(data)
+    if (r.tail !== null && (r.tail -= dt) <= 0) finishRecording(...recordings.splice(i, 1))
+  }
+
+  historyMax = Math.max(historyMax, level)
+  if ((historyTimer += dt) >= 0.1) {
+    history.push({ v: historyMax, limit: settings.limit })
+    if (history.length > 600) history.shift()
+    historyTimer -= 0.1
+    historyMax = 0
+  }
+
+  if (deaf > 0) { deaf -= dt; return }
+
+  if (calibration) {
+    calibration.samples.push(level)
+    if ((calibration.left -= dt) <= 0) finishCalibration()
+    return
+  }
+
+  step(dt)
+}
+
+function startRecording() {
+  if (!settings.record || !audio) return null
+  // A new set-off closes the previous clip's tail
+  recordings.splice(0).forEach(finishRecording)
+  const rec = {
+    chunks: preBuffer.slice(),
+    rate: audio.ctx.sampleRate,
+    triggerAt: Math.max(0, preLength / audio.ctx.sampleRate - settings.triggerDelay),
+    limit: settings.limit,
+    peak: level,
+    when: new Date(),
+    outcome: "",
+    tail: null
+  }
+  recordings.push(rec)
+  return rec
+}
+
+function playChime() {
+  if (!settings.chime || !settings.volume || !audio) return
+  const ctx = audio.ctx
+  const t = ctx.currentTime
+  ;[660, 440].forEach((freq, i) => {
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    const at = t + i * 0.18
+    osc.type = "sine"
+    osc.frequency.value = freq
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(settings.volume / 200, at + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.35)
+    osc.connect(gain).connect(ctx.destination)
+    osc.start(at)
+    osc.stop(at + 0.4)
+  })
+  deaf = 0.9
+}
+
+function startCalibration() {
+  if (!audio) { say("Start listening first", "warn"); return }
+  player.pause()
+  endAlarm("Cancelled")
+  calibration = { left: 5, samples: [] }
+}
+
+function finishCalibration() {
+  const s = calibration.samples.sort((a, b) => a - b)
+  calibration = null
+  const typical = s[Math.floor(s.length * 0.9)] || 0
+  setSetting("limit", clamp(Math.round(typical + 12), 15, 95))
+  say("Limit set to " + settings.limit, "", 3)
+}
+
+let wakeLock = null
+async function requestWakeLock() {
+  try {
+    const lock = await navigator.wakeLock?.request("screen")
+    if (!audio) lock?.release()
+    else wakeLock = lock
+  } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && audio) requestWakeLock() })
+
+async function listDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return
+  const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default")
+  const select = $("deviceSelect")
+  select.replaceChildren(new Option("Default microphone", ""))
+  inputs.forEach((d, i) => select.add(new Option(d.label || "Microphone " + (i + 1), d.deviceId)))
+  select.value = inputs.some(d => d.deviceId === settings.deviceId) ? settings.deviceId : ""
+}
+navigator.mediaDevices?.addEventListener?.("devicechange", listDevices)
+
+// ================= CLIPS =================
+const clips = []
+const player = new Audio()
+let playing = null
+let clipNumber = 0
+
+function encodeWav(chunks, rate) {
+  const length = chunks.reduce((n, c) => n + c.length, 0)
+  const all = new Float32Array(length)
+  let offset = 0
+  for (const c of chunks) { all.set(c, offset); offset += c.length }
+
+  const factor = rate >= 32000 ? 2 : 1 // halve the sample rate to save memory
+  const outRate = rate / factor
+  const count = Math.floor(length / factor)
+  const view = new DataView(new ArrayBuffer(44 + count * 2))
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)) }
+  text(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); text(8, "WAVE")
+  text(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, outRate, true); view.setUint32(28, outRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+  text(36, "data"); view.setUint32(40, count * 2, true)
+
+  const peaks = new Float32Array(140)
+  for (let i = 0; i < count; i++) {
+    let v = 0
+    for (let j = 0; j < factor; j++) v += all[i * factor + j]
+    v = clamp(v / factor, -1, 1)
+    view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+    const bin = Math.floor(i / count * peaks.length)
+    peaks[bin] = Math.max(peaks[bin], Math.abs(v))
+  }
+  return { blob: new Blob([view], { type: "audio/wav" }), duration: count / outRate, peaks }
+}
+
+function finishRecording(rec) {
+  if (!rec || !rec.chunks.length) return
+  const { blob, duration, peaks } = encodeWav(rec.chunks, rec.rate)
+  rec.chunks = null
+  addClip({
+    id: ++clipNumber, url: URL.createObjectURL(blob), duration, peaks,
+    when: rec.when, peak: Math.round(rec.peak), limit: rec.limit,
+    triggerAt: rec.triggerAt, outcome: rec.outcome || "Stopped"
+  })
+}
+
+const pad = n => String(n).padStart(2, "0")
+
+function addClip(clip) {
+  const el = document.createElement("div")
+  el.className = "clip"
+  el.innerHTML = `<div class="clip-top"><span class="t"></span><span class="p"></span></div>
+    <div class="clip-meta"></div>
+    <canvas width="560" height="104" title="Click to play from here"></canvas>
+    <div class="clip-actions"><button class="play">Play</button><a class="dl">Download</a><button class="del">Delete</button></div>`
+  const d = clip.when
+  el.querySelector(".t").textContent = `#${clip.id} at ${d.toLocaleTimeString()}`
+  el.querySelector(".p").textContent = `Peak ${clip.peak}`
+  el.querySelector(".clip-meta").textContent = `${clip.duration.toFixed(1)} s, limit ${clip.limit}, ${clip.outcome.toLowerCase()}`
+  const link = el.querySelector(".dl")
+  link.href = clip.url
+  link.download = `noise-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${clip.id}.wav`
+  clip.el = el
+  clip.canvas = el.querySelector("canvas")
+  clip.button = el.querySelector(".play")
+  clip.button.onclick = () => playing === clip && !player.paused ? player.pause() : playClip(clip)
+  clip.canvas.onclick = e => {
+    const box = clip.canvas.getBoundingClientRect()
+    playClip(clip, clamp((e.clientX - box.left) / box.width, 0, 0.99) * clip.duration)
+  }
+  el.querySelector(".del").onclick = () => removeClip(clip)
+  clips.push(clip)
+  $("clipList").prepend(el)
+  drawWave(clip, 0)
+  updateClipCount()
+}
+
+function playClip(clip, from) {
+  // Anything still being captured ends here, so playback never lands in a clip
+  recordings.splice(0).forEach(finishRecording)
+  if (game.alarm) game.alarm.rec = null
+  preBuffer = []
+  preLength = 0
+  if (playing !== clip) {
+    const old = playing
+    playing = clip
+    player.src = clip.url
+    if (old) { old.button.textContent = "Play"; drawWave(old, 0) }
+  }
+  if (from !== undefined) player.currentTime = from
+  else if (player.ended) player.currentTime = 0
+  player.play().catch(() => say("Couldn't play that clip", "warn"))
+}
+
+player.onplay = () => { if (playing) playing.button.textContent = "Pause" }
+player.onpause = () => {
+  if (playing) playing.button.textContent = "Play"
+  deaf = Math.max(deaf, 0.4)
+}
+player.onended = () => { if (playing) drawWave(playing, 0) }
+
+function removeClip(clip) {
+  if (playing === clip) {
+    player.pause()
+    player.removeAttribute("src")
+    player.load()
+    playing = null
+  }
+  clips.splice(clips.indexOf(clip), 1)
+  clip.el.remove()
+  URL.revokeObjectURL(clip.url)
+  updateClipCount()
+}
+
+function updateClipCount() {
+  $("clipCount").textContent = clips.length
+  $("clipCount").hidden = !clips.length
+  $("noClips").hidden = !!clips.length
+  $("clearClips").hidden = !clips.length
+}
+
+function drawWave(clip, progress) {
+  const g = clip.canvas.getContext("2d")
+  const { width: w, height: h } = clip.canvas
+  g.clearRect(0, 0, w, h)
+  const bar = w / clip.peaks.length
+  const top = Math.max(0.05, ...clip.peaks)
+  clip.peaks.forEach((p, i) => {
+    const bh = Math.max(2, p / top * (h - 10))
+    g.fillStyle = i / clip.peaks.length < progress ? "#c8f545" : "#7b80a8"
+    g.fillRect(i * bar, (h - bh) / 2, bar - 1, bh)
+  })
+  // where the limit was crossed
+  g.fillStyle = "#ff4d5e"
+  g.fillRect(clamp(clip.triggerAt / clip.duration, 0, 1) * w, 0, 3, h)
+}
+
+window.addEventListener("beforeunload", e => {
+  if (clips.length || recordings.length) { e.preventDefault(); e.returnValue = "" }
+})
+
+// ================= SCENES =================
+const canvas = $("scene")
+const g = canvas.getContext("2d")
+let W = 0, H = 0
+let mood = 0 // 0 calm, 1 at the limit
+const calmMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  W = window.innerWidth
+  H = window.innerHeight
+  canvas.width = W * dpr
+  canvas.height = H * dpr
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+window.addEventListener("resize", resize)
+
+// Stable pseudo-random numbers for scenery
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+
+function mix(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16)
+  const ch = s => Math.round(lerp((pa >> s) & 255, (pb >> s) & 255, clamp(t, 0, 1)))
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`
+}
+
+function sky(calm, loud) {
+  const grad = g.createLinearGradient(0, 0, 0, H)
+  calm.forEach((c, i) => grad.addColorStop(i / (calm.length - 1), mix(c, loud[i], mood)))
+  g.fillStyle = grad
+  g.fillRect(0, 0, W, H)
+}
+
+function ellipse(x, y, rx, ry, color, rot = 0) {
+  g.fillStyle = color
+  g.beginPath()
+  g.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, Math.PI * 2)
+  g.fill()
+}
+
+function shape(color, points) {
+  g.fillStyle = color
+  g.beginPath()
+  points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y))
+  g.closePath()
+  g.fill()
+}
+
+const stageRight = () => W - (W <= 720 ? 82 : 112)
+const perchBase = () => H * (H < 520 ? 0.56 : 0.6)
+const shake = t => calmMotion.matches ? 0 : Math.sin(t * 34) * clamp(mood - 0.5, 0, 1) * 6
+
+function wireY(x, t) {
+  const u = clamp(x / W, 0, 1)
+  return perchBase() - 18 + Math.sin(u * Math.PI) * 36 + shake(t) * Math.sin(u * Math.PI)
+}
+const branchY = x => perchBase() + Math.sin(x / W * 5) * 12 - x / W * 18
+
+function drawEyes(x, y, r, gap, blink, wide) {
+  for (const dx of gap ? [-gap, gap] : [0]) {
+    if (blink) {
+      g.strokeStyle = "#1b1b28"
+      g.lineWidth = Math.max(1.5, r * 0.3)
+      g.beginPath(); g.moveTo(x + dx - r, y); g.lineTo(x + dx + r, y); g.stroke()
+    } else {
+      ellipse(x + dx, y, r, r, "#fff")
+      ellipse(x + dx + r * 0.15, y, r * (wide ? 0.38 : 0.6), r * (wide ? 0.38 : 0.6), "#1b1b28")
+    }
+  }
+}
+
+const SCENES = {
+  birds: {
+    colors: ["#e8505b", "#3a86ff", "#ffbe0b", "#8338ec", "#2ec4b6", "#fb5607", "#ff6fb5", "#6a994e"],
+    perch: (c, x, t) => ({ x, y: wireY(x, t) }),
+    exit: c => ({ x: c.i % 2 ? W * 1.15 : -W * 0.15, y: -H * 0.1 }),
+
+    background(t) {
+      sky(["#4aa8ff", "#a8dcff", "#ffe9c4"], ["#3b1f4a", "#c2434f", "#ff9a52"])
+      const sx = W * 0.14, sy = H * 0.2, sr = Math.min(W, H) * 0.07
+      ellipse(sx, sy, sr * 1.5, sr * 1.5, "rgba(255,240,170,.28)")
+      ellipse(sx, sy, sr, sr, mix("#ffe45e", "#ff6a3d", mood))
+      for (let i = 0; i < 6; i++) {
+        const s = 22 + rnd(i) * 34
+        const x = ((rnd(i + 9) * (W + 300) + t * (7 + i * 2)) % (W + 300)) - 150
+        const y = H * (0.1 + rnd(i + 20) * 0.28)
+        const col = mix("#ffffff", "#6d4a66", mood)
+        g.globalAlpha = 0.85
+        g.fillStyle = col
+        g.beginPath()
+        g.arc(x, y, s * 0.8, 0, 7)
+        g.arc(x + s, y - s * 0.35, s, 0, 7)
+        g.arc(x + s * 2, y, s * 0.75, 0, 7)
+        g.rect(x, y, s * 2, s * 0.77)
+        g.fill()
+        g.globalAlpha = 1
+      }
+      // skyline
+      const ground = H * 0.8
+      for (let x = 0, i = 0; x < W; i++) {
+        const bw = 44 + rnd(i + 40) * 56
+        const bh = H * (0.06 + rnd(i + 60) * 0.16)
+        g.fillStyle = mix("#6f8fc4", "#4a2745", mood)
+        g.fillRect(x, ground - bh, bw - 5, bh)
+        g.fillStyle = mix("#d6e6ff", "#ffd166", mood)
+        for (let wy = ground - bh + 9; wy < ground - 10; wy += 17)
+          for (let wx = x + 8; wx < x + bw - 16; wx += 15)
+            if (rnd(wx * 3 + wy) > 0.55) g.fillRect(wx, wy, 6, 8)
+        x += bw
+      }
+      ellipse(W * 0.2, H * 1.04, W * 0.5, H * 0.27, mix("#6bbf59", "#53603a", mood))
+      ellipse(W * 0.82, H * 1.08, W * 0.55, H * 0.3, mix("#4f9d4a", "#3f4a2e", mood))
+      // poles and wire
+      const pb = perchBase()
+      for (const px of [W * 0.015, W * 0.985]) {
+        g.fillStyle = "#4b3524"
+        g.fillRect(px - 7, pb - 70, 14, H - pb + 70)
+        g.fillRect(px - 26, pb - 56, 52, 8)
+      }
+      g.strokeStyle = "#2b2b33"
+      g.lineWidth = 4
+      g.beginPath()
+      for (let x = 0; x <= W; x += 12) x ? g.lineTo(x, wireY(x, t)) : g.moveTo(x, wireY(x, t))
+      g.stroke()
+    },
+
+    // (0,0) is where the feet touch the perch
+    creature(c, s, t, flying, wide, blink) {
+      const color = this.colors[c.i % this.colors.length]
+      const flap = Math.sin(t * 22 + c.seed)
+      if (!flying) {
+        g.strokeStyle = "#e08a00"
+        g.lineWidth = s * 0.07
+        for (const dx of [-0.16, 0.16]) {
+          g.beginPath(); g.moveTo(dx * s, -s * 0.2); g.lineTo(dx * s, s * 0.03); g.stroke()
+        }
+      }
+      shape(color, [[-s * 0.35, -s * 0.5], [-s * 0.9, -s * 0.78], [-s * 0.82, -s * 0.3]])
+      ellipse(0, -s * 0.55, s * 0.52, s * 0.43, color)
+      ellipse(s * 0.07, -s * 0.43, s * 0.34, s * 0.27, "rgba(255,255,255,.55)")
+      ellipse(s * 0.24, -s * 0.94, s * 0.33, s * 0.32, color)
+      shape("#ff9f1c", [[s * 0.52, -s * 1.02], [s * 0.82, -s * 0.9], [s * 0.52, -s * 0.84]])
+      drawEyes(s * 0.32, -s * 1, s * 0.11, 0, blink, wide)
+      if (flying) ellipse(-s * 0.12, -s * 0.66 - flap * s * 0.28, s * 0.22, s * 0.46, color, -0.4 + flap * 0.5)
+      else {
+        ellipse(-s * 0.13, -s * 0.54, s * 0.31, s * 0.2, color, 0.35)
+        ellipse(-s * 0.13, -s * 0.54, s * 0.31, s * 0.2, "rgba(0,0,0,.18)", 0.35)
+      }
+    }
+  },
+
+  owls: {
+    colors: ["#9c6b43", "#c9c2b4", "#7d5a8c", "#b5853f", "#6d7f8f", "#a4533b", "#8a8f5c", "#d0a878"],
+    perch: (c, x) => ({ x, y: branchY(x) - 6 }),
+    exit: c => ({ x: c.i % 2 ? W * 1.15 : -W * 0.15, y: H * 0.05 }),
+
+    background(t) {
+      sky(["#070b26", "#1b2457", "#3a4d7a"], ["#1d0612", "#4d1130", "#8a3340"])
+      for (let i = 0; i < 110; i++) {
+        g.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(t * 0.8 + i))
+        ellipse(rnd(i) * W, rnd(i + 500) * H * 0.6, rnd(i + 900) * 1.5 + 0.4, rnd(i + 900) * 1.5 + 0.4, "#fff")
+      }
+      g.globalAlpha = 1
+      const mx = W * 0.18, my = H * 0.22, mr = Math.min(W, H) * 0.075
+      ellipse(mx, my, mr * 1.7, mr * 1.7, "rgba(210,220,255,.12)")
+      ellipse(mx, my, mr, mr, mix("#f4f1d8", "#ff7b6b", mood))
+      ellipse(mx - mr * 0.3, my - mr * 0.1, mr * 0.2, mr * 0.2, "rgba(0,0,0,.08)")
+      ellipse(mx + mr * 0.35, my + mr * 0.3, mr * 0.15, mr * 0.15, "rgba(0,0,0,.08)")
+      for (const [layer, color] of [[0, "#17264a"], [1, "#0c1730"]]) {
+        for (let x = -30, i = 0; x < W + 60; x += 52, i++) {
+          const h = H * (0.14 + rnd(i + layer * 77) * 0.2)
+          const base = H * (0.82 + layer * 0.12)
+          shape(color, [[x - 44, base], [x, base - h], [x + 44, base]])
+        }
+        g.fillStyle = color
+        g.fillRect(0, H * (0.82 + layer * 0.12) - 1, W, H)
+      }
+      g.strokeStyle = "#4a3020"
+      g.lineCap = "round"
+      g.lineWidth = 22
+      g.beginPath()
+      for (let x = -20; x <= W + 20; x += 20) x > -20 ? g.lineTo(x, branchY(x) + 8) : g.moveTo(x, branchY(x) + 8)
+      g.stroke()
+      g.lineWidth = 8
+      for (let i = 0; i < 6; i++) {
+        const x = W * (0.04 + i * 0.18), y = branchY(x) + 10
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + 28, y + 34 + rnd(i) * 22); g.stroke()
+        ellipse(x + 34, y + 40 + rnd(i) * 22, 15, 8, "#2f6b46", 0.6)
+      }
+      g.lineCap = "butt"
+      // fireflies get agitated as it gets louder
+      for (let i = 0; i < 28; i++) {
+        const speed = calmMotion.matches ? 0.2 : 0.35 + mood * 1.4
+        const x = rnd(i + 3) * W + Math.sin(fireflyClock * speed + i * 2) * 40
+        const y = H * (0.45 + rnd(i + 8) * 0.4) + Math.cos(fireflyClock * speed * 1.3 + i) * 28
+        const a = 0.5 + 0.5 * Math.sin(t * 2 + i * 3)
+        ellipse(x, y, 7, 7, `rgba(215,255,120,${a * 0.18})`)
+        ellipse(x, y, 2, 2, `rgba(235,255,160,${a})`)
+      }
+    },
+
+    creature(c, s, t, flying, wide, blink) {
+      const color = this.colors[c.i % this.colors.length]
+      const flap = Math.sin(t * 15 + c.seed)
+      if (flying) for (const d of [-1, 1])
+        ellipse(d * s * 0.66, -s * 0.66 - flap * s * 0.2, s * 0.46, s * 0.2, color, d * (-0.2 - flap * 0.6))
+      shape(color, [[-s * 0.46, -s * 1], [-s * 0.42, -s * 1.46], [-s * 0.12, -s * 1.18]])
+      shape(color, [[s * 0.46, -s * 1], [s * 0.42, -s * 1.46], [s * 0.12, -s * 1.18]])
+      ellipse(0, -s * 0.66, s * 0.52, s * 0.66, color)
+      ellipse(0, -s * 0.45, s * 0.34, s * 0.38, "rgba(255,255,255,.5)")
+      if (!flying) for (const d of [-1, 1]) ellipse(d * s * 0.42, -s * 0.54, s * 0.14, s * 0.42, "rgba(0,0,0,.22)", d * -0.12)
+      ellipse(-s * 0.2, -s * 0.94, s * 0.24, s * 0.24, "#ffcf3d")
+      ellipse(s * 0.2, -s * 0.94, s * 0.24, s * 0.24, "#ffcf3d")
+      drawEyes(0, -s * 0.94, s * 0.17, s * 0.2, blink, wide)
+      shape("#e8871e", [[-s * 0.09, -s * 0.82], [s * 0.09, -s * 0.82], [0, -s * 0.62]])
+      if (!flying) for (const d of [-0.2, 0.2]) ellipse(d * s, -s * 0.01, s * 0.13, s * 0.07, "#e8871e")
+    }
+  },
+
+  fish: {
+    colors: ["#ff7b00", "#ffd23f", "#ee4266", "#3bceac", "#9d4edd", "#4cc9f0", "#ff85a1", "#90be6d"],
+    perch: (c, x, t) => ({
+      x: x + Math.sin(t * 0.6 + c.seed) * 16,
+      y: perchBase() - 40 + (c.i % 3 - 1) * Math.min(72, H * 0.09) + Math.sin(t * 1.3 + c.seed) * 9
+    }),
+    exit: c => ({ x: c.i % 2 ? W * 1.18 : -W * 0.18, y: H * 0.45 + (c.i % 3) * 40 }),
+
+    background(t) {
+      sky(["#4fd6e8", "#1479b8", "#062a52"], ["#8a5a7a", "#53285a", "#14072a"])
+      for (let i = 0; i < 6; i++) {
+        const x = W * (i / 5) + Math.sin(t * 0.25 + i * 2) * 50
+        shape("rgba(255,255,255,.055)", [[x - 25, 0], [x + 25, 0], [x + 190, H], [x + 40, H]])
+      }
+      for (let i = 0; i < 34; i++) {
+        const speed = 18 + rnd(i) * 36
+        const y = H - ((t * speed + rnd(i + 70) * H) % H)
+        const r = 2 + rnd(i + 30) * 6
+        g.strokeStyle = "rgba(255,255,255,.45)"
+        g.lineWidth = 1.4
+        g.beginPath(); g.arc(rnd(i + 50) * W + Math.sin(t + i) * 8, y, r, 0, 7); g.stroke()
+      }
+      const floor = H * 0.8
+      g.fillStyle = mix("#e8c987", "#7a5a55", mood)
+      g.beginPath()
+      g.moveTo(0, H)
+      for (let x = 0; x <= W + 40; x += 40) g.lineTo(x, floor + Math.sin(x / 130) * 14)
+      g.lineTo(W, H)
+      g.fill()
+      g.lineCap = "round"
+      for (let i = 0; i < 18; i++) {
+        const x = rnd(i + 200) * W, h = H * (0.07 + rnd(i + 210) * 0.17)
+        g.strokeStyle = i % 3 ? "#2a9d5c" : "#1d7a52"
+        g.lineWidth = 7
+        g.beginPath()
+        g.moveTo(x, floor + 22)
+        g.quadraticCurveTo(x + Math.sin(t * (1 + mood * 2) + i) * 28, floor - h / 2, x + Math.sin(t + i * 2) * 14, floor - h)
+        g.stroke()
+      }
+      for (let i = 0; i < 7; i++) {
+        const x = rnd(i + 300) * W, color = ["#ff6b6b", "#f06595", "#ffa94d"][i % 3]
+        g.strokeStyle = color
+        g.lineWidth = 9
+        for (const [dx, dy] of [[-24, -38], [0, -56], [26, -34]]) {
+          g.beginPath(); g.moveTo(x, floor + 24); g.quadraticCurveTo(x, floor, x + dx, floor + dy + 20); g.stroke()
+        }
+      }
+      g.lineCap = "butt"
+    },
+
+    creature(c, s, t, flying, wide, blink) {
+      const color = this.colors[c.i % this.colors.length]
+      const wag = Math.sin(t * (flying ? 20 : 5) + c.seed) * s * 0.14
+      shape(color, [[-s * 0.45, -s * 0.5], [-s * 0.98, -s * 0.9 + wag], [-s * 0.98, -s * 0.1 + wag]])
+      shape(color, [[-s * 0.2, -s * 0.9], [s * 0.1, -s * 1.2], [s * 0.28, -s * 0.85]])
+      ellipse(0, -s * 0.5, s * 0.66, s * 0.45, color)
+      ellipse(-s * 0.08, -s * 0.5, s * 0.07, s * 0.43, "rgba(255,255,255,.65)")
+      ellipse(-s * 0.32, -s * 0.5, s * 0.05, s * 0.36, "rgba(255,255,255,.45)")
+      ellipse(s * 0.08, -s * 0.34, s * 0.22, s * 0.11, "rgba(0,0,0,.18)", 0.4 + wag / s)
+      drawEyes(s * 0.36, -s * 0.62, s * 0.14, 0, blink, wide)
+      ellipse(s * 0.6, -s * 0.4, s * 0.05, wide ? s * 0.09 : s * 0.025, "#3a1b1b")
+    }
+  }
+}
+
+let fireflyClock = 0
+
+function drawCreatures(t, dt) {
+  const scene = SCENES[settings.scene]
+  const n = game.creatures.length
+  const left = 40, right = stageRight() - 20
+  const spread = right - left
+  const size = clamp(spread / n * 0.5, 20, Math.min(62, H * 0.085))
+  const approach = (v, target, rate) => v < target ? Math.min(target, v + rate * dt) : Math.max(target, v - rate * dt)
+
+  for (const c of game.creatures) {
+    c.hover = approach(c.hover, c.state === "hover" ? 1 : 0, 4)
+    c.away = approach(c.away, c.state === "gone" ? 1 : 0, 0.65)
+    if (c.away >= 1) continue
+
+    const home = scene.perch(c, left + spread * (c.i + 0.5) / n, t)
+    const exit = scene.exit(c)
+    const e = c.away * c.away * (3 - 2 * c.away)
+    const bounce = c.hover * (size * 0.9 + Math.sin(t * 9 + c.seed) * size * 0.13)
+    const x = lerp(home.x, exit.x, e)
+    const y = lerp(home.y - bounce, exit.y, e)
+    const flying = c.hover > 0.1 || (c.away > 0.01 && c.away < 0.99)
+
+    g.save()
+    g.translate(x, y)
+    // face the direction of travel
+    const heading = c.away > 0.01 ? Math.sign(exit.x - home.x) * (c.state === "gone" ? 1 : -1) : (c.i % 2 ? -1 : 1)
+    g.scale(heading, 1)
+    const bob = flying ? 1 : 1 + Math.sin(t * 2.2 + c.seed) * 0.025
+    g.scale(1, bob)
+    const blink = (t + c.seed) % 4.3 < 0.13 && c.state === "perched"
+    scene.creature(c, size, t, flying, c.state !== "perched" || mood > 0.75, blink)
+    g.restore()
+
+    if (c.state === "hover" && game.alarm) drawCountdown(x, y - size * 2.1, size * 0.45)
+  }
+}
+
+// Red ring: time left. Green ring: how much quiet has been heard.
+function drawCountdown(x, y, r) {
+  const a = game.alarm
+  const arc = (radius, from, color, width) => {
+    g.strokeStyle = color
+    g.lineWidth = width
+    g.beginPath()
+    g.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(from, 0, 1))
+    g.stroke()
+  }
+  ellipse(x, y, r + 8, r + 8, "rgba(10,12,24,.75)")
+  arc(r + 3, 1 - a.elapsed / settings.warnTime, "#ff4d5e", 5)
+  arc(r - 4, a.quiet / settings.calmTime, "#c8f545", 4)
+  g.fillStyle = "#fff"
+  g.font = `800 ${Math.round(r)}px system-ui,sans-serif`
+  g.textAlign = "center"
+  g.textBaseline = "middle"
+  g.fillText("!", x, y + 1)
+}
+
+// ================= HUD =================
+const graph = $("graph")
+let shownPeak = 0
+
+function drawGraph() {
+  if (!settings.showGraph) return
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const w = graph.clientWidth, h = graph.clientHeight
+  if (!w || !h) return
+  if (graph.width !== Math.round(w * dpr) || graph.height !== Math.round(h * dpr)) {
+    graph.width = Math.round(w * dpr)
+    graph.height = Math.round(h * dpr)
+  }
+  const c = graph.getContext("2d")
+  c.setTransform(dpr, 0, 0, dpr, 0, 0)
+  c.clearRect(0, 0, w, h)
+  const bw = w / 600
+  const Y = v => h - v / 100 * (h - 20)
+  history.forEach((p, i) => {
+    c.fillStyle = p.v >= p.limit ? "#ff4d5e" : "#4cc9a0"
+    c.fillRect(w - (history.length - i) * bw, Y(p.v), bw + 0.5, h - Y(p.v))
+  })
+  c.strokeStyle = "#fff"
+  c.setLineDash([5, 5])
+  c.beginPath(); c.moveTo(0, Y(settings.limit)); c.lineTo(w, Y(settings.limit)); c.stroke()
+}
+
+const setText = (id, value) => { const el = $(id); if (el.textContent !== String(value)) el.textContent = value }
+
+function updateHud(dt) {
+  const shown = Math.round(level)
+  shownPeak = Math.max(level, shownPeak - 18 * dt)
+  $("fill").style.clipPath = `inset(${100 - level}% 0 0 0 round 15px)`
+  $("peakMark").style.bottom = `calc(${shownPeak}% - 2px)`
+  setText("levelNum", settings.showNumber ? shown : "")
+  setText("statPeak", Math.round(game.peak))
+  setText("statAvg", game.time ? Math.round(game.sum / game.time) : 0)
+  const streak = Math.floor(game.streak)
+  setText("statStreak", Math.floor(streak / 60) + ":" + pad(streak % 60))
+  setText("statLeft", game.creatures.filter(c => c.state !== "gone").length)
+
+  let text, tone = ""
+  const a = game.alarm
+  if (!audio) {
+    text = game.message?.text || "Ready when you are"
+    tone = game.message?.tone || ""
+  } else if (!player.paused) {
+    text = "Playing a clip, meter paused"
+  } else if (calibration) {
+    text = `Listening to the room... ${Math.ceil(calibration.left)}`
+    tone = "warn"
+  } else if (a) {
+    text = `Too loud! ${Math.max(1, Math.ceil(settings.warnTime - a.elapsed))}s to calm down`
+    tone = "danger"
+  } else if (game.message) {
+    ({ text, tone } = game.message)
+  } else if (game.creatures.every(c => c.state === "gone")) {
+    text = "Everyone left. Shhh to bring them back"
+    tone = "warn"
+  } else if (level >= settings.limit * 0.8) {
+    text = "Getting loud..."
+    tone = "warn"
+  } else {
+    text = "Nice and quiet"
+  }
+  setText("bannerText", text)
+  const cls = "glass " + tone
+  if ($("bannerText").className !== cls) $("bannerText").className = cls
+
+  const recording = recordings.length > 0
+  const status = "status" + (recording ? " rec" : audio ? " live" : "")
+  if ($("status").className !== status) $("status").className = status
+  setText("statusText", recording ? "Saving a clip" : audio ? "Listening" : starting ? "Waiting for permission" : "Microphone off")
+
+  if (playing && !player.paused) drawWave(playing, player.currentTime / playing.duration)
+}
+
+let last = performance.now()
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+  last = now
+  const t = now / 1000
+  const target = audio ? clamp((level / settings.limit - 0.45) / 0.55, 0, 1) : 0
+  mood += (target - mood) * (1 - Math.exp(-dt * 3))
+  fireflyClock += dt
+
+  SCENES[settings.scene].background(t)
+  drawCreatures(t, dt)
+  if (game.flash > 0) {
+    g.fillStyle = `rgba(255,40,60,${game.flash * 0.35})`
+    g.fillRect(0, 0, W, H)
+    game.flash = Math.max(0, game.flash - dt * 1.6)
+  }
+  updateHud(dt)
+  drawGraph()
+  requestAnimationFrame(frame)
+}
+
+// ================= CONTROLS =================
+function updateControls() {
+  const btn = $("startBtn")
+  btn.textContent = audio ? "Stop listening" : starting ? "Starting..." : "Start listening"
+  btn.className = audio ? "stop" : "primary"
+  btn.disabled = starting
+  $("introStart").disabled = starting
+  $("intro").hidden = !!audio
+}
+
+function toggleListening() { audio ? stopListening() : startListening() }
+
+function applySettings() {
+  document.querySelectorAll("[data-key]").forEach(input => {
+    const key = input.dataset.key
+    if (input.type === "checkbox") input.checked = settings[key]
+    else {
+      input.value = settings[key]
+      input.previousElementSibling.querySelector("output").textContent = FORMAT[key](settings[key])
+    }
+  })
+  document.querySelectorAll("[data-scene]").forEach(b => b.setAttribute("aria-pressed", b.dataset.scene === settings.scene))
+  $("limit").style.bottom = settings.limit + "%"
+  $("limit").setAttribute("aria-valuenow", settings.limit)
+  $("limitNum").textContent = settings.limit
+  $("leftLabel").textContent = SCENE_NAMES[settings.scene] + " left"
+  $("dock").classList.toggle("no-graph", !settings.showGraph)
+}
+
+function setSetting(key, value) {
+  settings[key] = value
+  // There must be time to hear the required quiet before the warning runs out
+  if (settings.calmTime > settings.warnTime - 0.5) {
+    if (key === "calmTime") settings.warnTime = settings.calmTime + 0.5
+    else settings.calmTime = settings.warnTime - 0.5
+  }
+  if (key === "count") {
+    endAlarm("Cancelled")
+    makeCreatures()
+  }
+  if (key === "record" && !value) {
+    recordings.splice(0).forEach(finishRecording)
+    if (game.alarm) game.alarm.rec = null
+  }
+  applySettings()
+  saveSettings()
+}
+
+document.querySelectorAll("[data-key]").forEach(input => {
+  input.addEventListener("input", () => setSetting(input.dataset.key, input.type === "checkbox" ? input.checked : +input.value))
+})
+document.querySelectorAll("[data-scene]").forEach(b => b.onclick = () => setSetting("scene", b.dataset.scene))
+
+$("deviceSelect").onchange = e => {
+  setSetting("deviceId", e.target.value)
+  if (audio) { stopListening(); startListening() }
+}
+
+$("defaultsBtn").onclick = () => {
+  const restart = audio && settings.deviceId
+  endAlarm("Cancelled")
+  settings = { ...DEFAULTS }
+  makeCreatures()
+  applySettings()
+  saveSettings()
+  $("deviceSelect").value = ""
+  if (restart) { stopListening(); startListening() }
+}
+
+// Drag or use arrow keys on the meter to set the limit
+const track = $("track")
+const limitFromPointer = e => {
+  const box = track.getBoundingClientRect()
+  setSetting("limit", clamp(Math.round((box.bottom - e.clientY) / box.height * 100), 5, 100))
+}
+track.addEventListener("pointerdown", e => { track.setPointerCapture(e.pointerId); limitFromPointer(e) })
+track.addEventListener("pointermove", e => { if (track.hasPointerCapture(e.pointerId)) limitFromPointer(e) })
+$("limit").addEventListener("keydown", e => {
+  const delta = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
+  if (!delta) return
+  e.preventDefault()
+  setSetting("limit", clamp(settings.limit + delta, 5, 100))
+})
+
+function toggleDrawer(id) {
+  for (const d of document.querySelectorAll(".drawer")) d.classList.toggle("open", d.id === id && !d.classList.contains("open"))
+}
+const closeDrawers = () => toggleDrawer(null)
+
+$("startBtn").onclick = toggleListening
+$("introStart").onclick = startListening
+$("resetBtn").onclick = resetGame
+$("calBtn").onclick = startCalibration
+$("settingsBtn").onclick = () => toggleDrawer("settingsDrawer")
+$("clipsBtn").onclick = () => toggleDrawer("clipsDrawer")
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDrawers)
+$("clearClips").onclick = () => {
+  if (confirm("Delete all saved clips?")) clips.slice().forEach(removeClip)
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen()
+  else document.documentElement.requestFullscreen?.().catch(() => {})
+}
+$("fullBtn").onclick = toggleFullscreen
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeDrawers()
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+  const tag = e.target.tagName
+  if (tag === "INPUT" || tag === "SELECT") return
+  const key = e.key.toLowerCase()
+  if (key === " ") {
+    if (tag === "BUTTON" || tag === "A") return // the browser already clicks it
+    e.preventDefault()
+    toggleListening()
+  } else if (key === "r") resetGame()
+  else if (key === "s") toggleDrawer("settingsDrawer")
+  else if (key === "c") toggleDrawer("clipsDrawer")
+  else if (key === "f") toggleFullscreen()
+})
+
+// ================= INIT =================
+resize()
+makeCreatures()
+applySettings()
+updateClipCount()
+updateControls()
+listDevices()
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
